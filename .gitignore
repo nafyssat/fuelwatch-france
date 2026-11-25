@@ -5,3 +5,16 @@
 *.tfvars
 .terraform.lock.hcl.backup
 .env
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Données brutes (stockées sur R2)
+*.xml
+*.zip
+
+# dbt / DuckDB
+*.duckdb
+*.duckdb.wal
+logs/

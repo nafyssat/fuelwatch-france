@@ -1,0 +1,75 @@
+version: 2
+
+models:
+  - name: dim_stations
+    description: "Référentiel des stations-service (dernière version connue), enrichi du département, de la région et des services."
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: departement_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('departements')
+                field: departement_code
+      - name: region_name
+        data_tests: [not_null]
+      - name: services
+        description: "Liste des services proposés."
+      - name: last_seen_date
+        description: "Dernier snapshot dans lequel la station apparaît."
+
+  - name: dim_carburants
+    description: "Référentiel des carburants (issu du seed carburants.csv)."
+    columns:
+      - name: fuel_id
+        data_tests: [unique, not_null]
+      - name: fuel_family
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['diesel', 'essence', 'ethanol', 'gpl']
+
+  - name: fct_prix
+    description: "Fait : un prix par station, carburant et snapshot. Incrémental."
+    columns:
+      - name: price_id
+        data_tests: [unique, not_null]
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_stations')
+                field: station_id
+      - name: fuel_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_carburants')
+                field: fuel_id
+      - name: price_age_days
+        description: "Nombre de jours entre la dernière mise à jour du prix et le snapshot."
+      - name: is_stale
+        description: "Vrai si le prix n'a pas été mis à jour depuis plus de `stale_price_days` jours."
+        data_tests: [not_null]
+
+  - name: agg_prix_departement_jour
+    description: "Prix moyen, médian, min et max par département, carburant et jour (prix périmés exclus)."
+    columns:
+      - name: agg_id
+        data_tests: [unique, not_null]
+      - name: departement_name
+        data_tests: [not_null]
+      - name: nb_stations
+        description: "Nombre de stations ayant un prix valide."
+
+  - name: agg_prix_national_jour
+    description: "Prix national par carburant et jour (prix périmés exclus), avec variation vs snapshot précédent."
+    columns:
+      - name: agg_id
+        data_tests: [unique, not_null]
+      - name: variation_vs_veille
+        description: "Écart du prix moyen avec le snapshot précédent (null pour le premier jour)."

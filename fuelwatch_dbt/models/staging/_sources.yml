@@ -1,0 +1,20 @@
+version: 2
+
+# Tables Silver produites par Transformation/load.py et stockées dans R2 :
+#   silver/<table>/snapshot_date=YYYY-MM-DD/data.parquet
+# La colonne snapshot_date est déjà présente dans les fichiers.
+
+sources:
+  - name: silver
+    description: "Données Silver (Parquet) stockées dans Cloudflare R2."
+    meta:
+      external_location: "read_parquet('r2://{{ env_var('R2_BUCKET_NAME') }}/silver/{name}/*/data.parquet', union_by_name = true)"
+    tables:
+      - name: prices
+        description: "Un prix par station, carburant et snapshot."
+      - name: stations
+        description: "Une station-service par snapshot."
+      - name: services
+        description: "Un service proposé par station et snapshot."
+      - name: opening_hours
+        description: "Une plage horaire par jour, station et snapshot."

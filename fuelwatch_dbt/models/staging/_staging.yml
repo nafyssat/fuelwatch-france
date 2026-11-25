@@ -1,0 +1,65 @@
+version: 2
+
+models:
+  - name: stg_silver__prices
+    description: "Prix des carburants nettoyés. Une ligne par station, carburant et snapshot."
+    columns:
+      - name: price_id
+        description: "Clé technique : station_id-fuel_id-snapshot_date."
+        data_tests: [unique, not_null]
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_silver__stations')
+                field: station_id
+      - name: fuel_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Gazole', 'SP95', 'SP98', 'E10', 'E85', 'GPLc']
+      - name: price_eur_l
+        description: "Prix en euros par litre."
+        data_tests: [not_null]
+      - name: snapshot_date
+        data_tests: [not_null]
+
+  - name: stg_silver__stations
+    description: "Stations-service nettoyées. Une ligne par station et snapshot."
+    columns:
+      - name: station_snapshot_id
+        description: "Clé technique : station_id-snapshot_date."
+        data_tests: [unique, not_null]
+      - name: station_id
+        data_tests: [not_null]
+      - name: city
+        description: "Ville en majuscules."
+      - name: departement_code
+        description: "Code département déduit du code postal (2A/2B pour la Corse)."
+        data_tests: [not_null]
+      - name: road_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['route', 'autoroute']
+
+  - name: stg_silver__services
+    description: "Services proposés par station. Une ligne par station, service et snapshot."
+    columns:
+      - name: station_service_id
+        data_tests: [unique, not_null]
+      - name: service_name
+        data_tests: [not_null]
+
+  - name: stg_silver__opening_hours
+    description: "Horaires d'ouverture. Une ligne par plage horaire, jour, station et snapshot."
+    columns:
+      - name: day_of_week
+        description: "1 = lundi ... 7 = dimanche."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false

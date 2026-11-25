@@ -1,0 +1,32 @@
+# Profil dbt du projet (prioritaire sur ~/.dbt/profiles.yml quand on lance dbt
+# depuis ce dossier). Aucun secret ici : tout vient des variables d'environnement
+# définies dans le fichier .env à la racine du repo.
+
+fuelwatch_dbt:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: dev.duckdb
+      threads: 4
+      extensions:
+        - httpfs
+        - parquet
+      secrets:
+        - type: r2
+          key_id: "{{ env_var('R2_ACCESS_KEY_ID') }}"
+          secret: "{{ env_var('R2_SECRET_ACCESS_KEY') }}"
+          account_id: "{{ env_var('R2_ACCOUNT_ID') }}"
+
+    prod:
+      type: duckdb
+      path: prod.duckdb
+      threads: 4
+      extensions:
+        - httpfs
+        - parquet
+      secrets:
+        - type: r2
+          key_id: "{{ env_var('R2_ACCESS_KEY_ID') }}"
+          secret: "{{ env_var('R2_SECRET_ACCESS_KEY') }}"
+          account_id: "{{ env_var('R2_ACCOUNT_ID') }}"
