@@ -131,12 +131,16 @@ def upload_to_r2(local_file_path, object_name):
 # ORCHESTRATION : DOWNLOAD + UPLOAD + CLEANUP
 # --------------------------------------------------
 
-def ingest_fuel_data():
-    """Orchestre le téléchargement et le stockage Bronze."""
+def ingest_fuel_data(now=None):
+    """
+    Orchestre le téléchargement et le stockage Bronze.
+
+    Retourne la clé de l'objet créé dans R2.
+    """
 
     validate_configuration()
 
-    now = datetime.now(ZoneInfo("Europe/Paris"))
+    now = now or datetime.now(ZoneInfo("Europe/Paris"))
 
     object_name = (
         f"bronze/{now:%Y/%m/%d}/prix-carburants.zip"
@@ -162,6 +166,8 @@ def ingest_fuel_data():
         )
 
         print("Ingestion Bronze terminée avec succès.")
+
+        return object_name
 
     finally:
         # Suppression du fichier temporaire

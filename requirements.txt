@@ -1,0 +1,7 @@
+requests==2.34.2
+boto3==1.44.13
+pyarrow==26.0.1
+python-dotenv==1.2.4
+dbt-core==1.12.7
+dbt-duckdb==1.11.1
+duckdb==2.0.1

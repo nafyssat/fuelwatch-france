@@ -41,3 +41,7 @@ vars:
   # Un prix non mis à jour depuis plus de N jours est considéré comme périmé
   # et exclu des agrégats.
   stale_price_days: 30
+
+# Après chaque run sur la target prod : export des marts en Parquet dans R2 (gold/)
+on-run-end:
+  - "{{ export_gold_to_r2() }}"
