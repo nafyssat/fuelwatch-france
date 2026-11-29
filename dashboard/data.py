@@ -135,3 +135,34 @@ def cents(value):
 
 def last_date():
     return national()["snapshot_date"].max()
+
+
+def first_date():
+    return national()["snapshot_date"].min()
+
+
+PERIODES = {"Aujourd'hui": 0, "30 derniers jours": 30, "6 derniers mois": 182}
+
+
+def periode_label(nom):
+    """Texte explicite de la période, ex. 'du 30/10 au 29/11/2026'."""
+    jours = PERIODES[nom]
+    fin = last_date()
+    if jours == 0:
+        return f"le {fin:%d/%m/%Y}"
+    debut = fin - pd.Timedelta(days=jours - 1)
+    return f"du {debut:%d/%m/%Y} au {fin:%d/%m/%Y}"
+
+
+def departements_periode(fuel, nom):
+    """Prix moyen par département sur la période choisie (moyenne des prix moyens quotidiens)."""
+    dep = departements()
+    dep = dep[dep["fuel_type"] == fuel]
+    jours = PERIODES[nom]
+    fin = last_date()
+    debut = fin - pd.Timedelta(days=max(jours - 1, 0))
+    dep = dep[(dep["snapshot_date"] >= debut) & (dep["snapshot_date"] <= fin)]
+    return (
+        dep.groupby(["departement_code", "departement_name"], as_index=False)
+        .agg(prix_moyen=("prix_moyen", "mean"), nb_stations=("nb_stations", "max"))
+    )

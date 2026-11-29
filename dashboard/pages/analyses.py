@@ -4,11 +4,10 @@ import charts
 import data
 
 fuel = st.session_state.get("fuel", "Gazole")
-st.title(f"🔍 Qu'est-ce qui fait varier le prix du {fuel} ?")
+last = data.last_date()
+st.title(f"Qu'est-ce qui fait varier le prix ? ({fuel})")
 
-tab_conc, tab_auto, tab_cal = st.tabs(
-    ["🏙️ Concurrence locale", "🛣️ Autoroute", "🗓️ Quand les prix changent"]
-)
+tab_conc, tab_auto, tab_cal = st.tabs(["Concurrence locale", "Autoroute", "Quand les prix changent"])
 
 # --------------------------------------------------
 # 1. CONCURRENCE LOCALE
@@ -26,25 +25,30 @@ with tab_conc:
     )
 
     st.markdown(
-        "**Question : une station entourée de concurrentes est-elle moins chère ?** "
-        "Pour chaque station, on compte les stations vendant le même carburant dans un rayon de 5 km "
-        "(hors autoroutes et hors Île-de-France, dont le marché est atypique)."
+        "**Une station entourée de concurrentes est-elle moins chère ?** "
+        "Pour chaque station, on compte les stations vendant le même carburant dans un rayon de 5 km, "
+        f"puis on compare leurs prix au **{last:%d/%m/%Y}**. "
+        "Stations hors autoroute et hors Île-de-France (marché atypique)."
     )
 
     if len(par_tranche) >= 2:
-        isolee = par_tranche["mean"].iloc[0]
+        isolee = par_tranche.iloc[0]
         meilleure = par_tranche["mean"].idxmin()
-        gain = isolee - par_tranche["mean"].min()
+        best = par_tranche.loc[meilleure]
+        gain = isolee["mean"] - best["mean"]
         c1, c2, c3 = st.columns(3)
-        c1.metric("Station isolée (0 concurrente)", data.eur(isolee), border=True)
-        c2.metric(f"Station avec {meilleure} concurrentes", data.eur(par_tranche['mean'].min()),
+        c1.metric("Stations isolées (aucune concurrente)", data.eur(isolee["mean"]), border=True)
+        c1.caption(f"Prix moyen au {last:%d/%m/%Y} de {data.nombre(isolee['count'])} stations")
+        c2.metric(f"Stations avec {meilleure} concurrentes", data.eur(best["mean"]),
                   delta=data.cents(-gain), delta_color="inverse", border=True)
-        c3.metric(f"Économie sur un plein de {data.PLEIN_LITRES} L", data.eur(gain * data.PLEIN_LITRES, 2),
+        c2.caption(f"Prix moyen au {last:%d/%m/%Y} de {data.nombre(best['count'])} stations")
+        c3.metric(f"Différence sur un plein de {data.PLEIN_LITRES} L", data.eur(gain * data.PLEIN_LITRES, 2),
                   border=True)
+        c3.caption("Écart entre les deux prix moyens, multiplié par 50 L")
 
     left, right = st.columns(2, gap="large")
     with left:
-        st.markdown("**Prix moyen selon le nombre de concurrentes**")
+        st.markdown(f"**Prix moyen selon le nombre de concurrentes (au {last:%d/%m/%Y})**")
         charts.bars(
             par_tranche.index.tolist(),
             [{"name": "Prix moyen", "data": par_tranche["mean"].round(3).tolist(),
@@ -52,24 +56,23 @@ with tab_conc:
             y_min=round(float(par_tranche["mean"].min()) - 0.05, 2),
             key="conc_bars",
         )
-        st.caption("Stations par tranche : " + " · ".join(
-            f"{t} : {data.nombre(n)}" for t, n in par_tranche["count"].items()))
     with right:
-        st.markdown("**Distribution des prix (boîtes à moustaches)**")
+        st.markdown("**Répartition des prix dans chaque groupe**")
         stats = []
         for t in par_tranche.index:
             p = hors_idf.loc[hors_idf["tranche_concurrence"] == t, "price_eur_l"]
             stats.append([round(float(p.quantile(q)), 3) for q in (0.05, 0.25, 0.5, 0.75, 0.95)])
         charts.boxplot(par_tranche.index.tolist(), stats, key="conc_box", color=data.FUEL_COLORS[fuel])
-        st.caption("Boîtes : 25 % – 75 % des stations · trait : médiane · moustaches : 5 % – 95 %.")
+        st.caption("La boîte contient la moitié des stations du groupe, le trait est le prix du milieu (médiane). "
+                   "Les moustaches vont de 5 % à 95 % des stations.")
 
     plus_cheres = (conc["ecart_vs_concurrents"] > 0.05).mean()
-    st.info(
-        f"**Lecture** : plus une station a de concurrentes proches, plus son prix baisse… jusqu'à un certain point. "
-        f"Dans les zones les plus denses (11+), le prix remonte : ce sont surtout les centres-villes, "
-        f"où le foncier coûte cher et où les grandes surfaces, moins chères, sont rares. "
-        f"Par ailleurs, **{data.pct(plus_cheres)} des stations** sont plus chères de plus de 5 centimes "
-        f"que la moyenne de leurs voisines."
+    st.markdown(
+        "**À retenir** : plus une station a de concurrentes proches, moins elle est chère… jusqu'à un certain point. "
+        "Dans les zones les plus denses (11 concurrentes et plus), le prix remonte : ce sont surtout des "
+        "centres-villes, où le terrain coûte cher et où il y a peu de grandes surfaces. "
+        f"Par ailleurs, {data.pct(plus_cheres)} des stations sont plus chères de plus de 5 centimes "
+        "que la moyenne de leurs voisines."
     )
 
 # --------------------------------------------------
@@ -84,27 +87,24 @@ with tab_auto:
     if {"route", "autoroute"} <= set(pivot.columns) and not pivot.empty:
         surcout = (pivot["autoroute"] - pivot["route"]).rename("surcout")
         actuel = surcout.iloc[-1]
+        st.markdown(f"**Prix moyens au {last:%d/%m/%Y}**")
         c1, c2, c3 = st.columns(3)
-        c1.metric("Prix moyen sur route", data.eur(pivot["route"].iloc[-1]), border=True)
-        c2.metric("Prix moyen sur autoroute", data.eur(pivot["autoroute"].iloc[-1]),
+        c1.metric("Stations hors autoroute", data.eur(pivot["route"].iloc[-1]), border=True)
+        c2.metric("Stations d'autoroute", data.eur(pivot["autoroute"].iloc[-1]),
                   delta=f"{data.cents(actuel)} ({data.pct(actuel / pivot['route'].iloc[-1])})",
                   delta_color="inverse", border=True)
         c3.metric(f"Surcoût sur un plein de {data.PLEIN_LITRES} L", data.eur(actuel * data.PLEIN_LITRES, 2),
                   border=True)
 
-        st.markdown("**Prix moyen : route vs autoroute**")
+        st.markdown("**Prix moyen de chaque jour : autoroute et hors autoroute**")
         long = tr.rename(columns={"road_type": "zone"})
         charts.time_lines(long, "snapshot_date", "prix_moyen", "zone",
-                          colors={"route": data.FUEL_COLORS[fuel], "autoroute": "#e03131"},
+                          colors={"route": data.FUEL_COLORS[fuel], "autoroute": "#c92a2a"},
                           height="360px", key="auto_lines")
-
-        st.markdown("**Surcoût autoroutier dans le temps**")
-        charts.time_lines(surcout.reset_index().assign(serie="Surcoût autoroute"), "snapshot_date",
-                          "surcout", "serie", colors={"Surcoût autoroute": "#e03131"}, area=True,
-                          value_formatter=charts.CTS, height="280px", key="auto_surcout")
-        st.info(
-            f"**Lecture** : faire le plein sur autoroute coûte en moyenne **{data.cents(surcout.mean())}/L** "
-            f"de plus cette année (entre {data.cents(surcout.min())} et {data.cents(surcout.max())}). "
+        st.markdown(
+            f"**À retenir** : du {data.first_date():%d/%m/%Y} au {last:%d/%m/%Y}, le carburant a coûté en moyenne "
+            f"**{data.cents(surcout.mean())}/L** de plus sur autoroute (selon les jours, entre "
+            f"{data.cents(surcout.min())} et {data.cents(surcout.max())}). "
             "Sortir de l'autoroute pour faire le plein est presque toujours rentable."
         )
     else:
@@ -118,36 +118,54 @@ with tab_cal:
     ch = data.changements()
     ch = ch[ch["fuel_type"] == fuel]
 
-    sens = st.segmented_control("Type de changement", ["hausse", "baisse", "tous"], default="tous",
-                                format_func=lambda s: {"hausse": "📈 Hausses", "baisse": "📉 Baisses",
-                                                       "tous": "Tous"}[s])
-    filtre = ch if sens in (None, "tous") else ch[ch["sens"] == sens]
+    # Nombre de lundis, mardis... dans l'historique, pour ramener les totaux à "un jour type".
+    dates = data.national()["snapshot_date"].drop_duplicates()
+    nb_jours = dates.dt.dayofweek.add(1).value_counts()
 
-    grille = filtre.groupby(["jour_semaine", "heure"])["nb_changements"].sum()
-    heures = list(range(24))
-    points = [[h, j - 1, int(grille.get((j, h), 0))] for j in range(1, 8) for h in heures]
-
-    st.markdown("**À quelle heure et quel jour les stations changent-elles leurs prix ?**")
-    charts.heatmap([f"{h}h" for h in heures], data.JOURS, points, key="cal_heat")
+    st.markdown(
+        "**Quand les stations modifient-elles leurs prix ?** Chaque fois qu'une station change le prix "
+        f"du {fuel}, on note le jour et l'heure. Les chiffres ci-dessous sont des **moyennes pour un jour type**, "
+        f"calculées du {data.first_date():%d/%m/%Y} au {last:%d/%m/%Y}, sur toute la France."
+    )
 
     par_jour = ch.groupby(["jour_semaine", "sens"])["nb_changements"].sum().unstack(fill_value=0)
-    st.markdown("**Hausses et baisses selon le jour de la semaine**")
+    par_jour = par_jour.div(nb_jours.reindex(par_jour.index), axis=0).round()
+
+    st.markdown("**Nombre moyen de hausses et de baisses selon le jour de la semaine**")
     charts.bars(
         [data.JOURS[j - 1] for j in par_jour.index],
         [
-            {"name": "Hausses", "data": par_jour.get("hausse", 0).astype(int).tolist(), "color": "#e03131"},
-            {"name": "Baisses", "data": par_jour.get("baisse", 0).astype(int).tolist(), "color": "#2f9e44"},
+            {"name": "Hausses", "data": par_jour.get("hausse", 0).astype(int).tolist(), "color": "#c92a2a"},
+            {"name": "Baisses", "data": par_jour.get("baisse", 0).astype(int).tolist(), "color": "#2b8a3e"},
         ],
         value_formatter=None, key="cal_jours",
+    )
+    if "hausse" in par_jour and "baisse" in par_jour:
+        lundi = par_jour.loc[1] if 1 in par_jour.index else None
+        exemple = (f"Exemple : un lundi type, environ {data.nombre(lundi['hausse'])} prix augmentent et "
+                   f"{data.nombre(lundi['baisse'])} baissent, toutes stations confondues. ") if lundi is not None else ""
+        st.caption(exemple + "Une même station peut changer son prix plusieurs fois.")
+
+    sens = st.segmented_control("Afficher", ["tous", "hausse", "baisse"], default="tous",
+                                format_func=lambda s: {"hausse": "Hausses", "baisse": "Baisses",
+                                                       "tous": "Hausses et baisses"}[s])
+    filtre = ch if sens in (None, "tous") else ch[ch["sens"] == sens]
+    grille = filtre.groupby(["jour_semaine", "heure"])["nb_changements"].sum()
+    heures = list(range(24))
+    points = [[h, j - 1, int(round(grille.get((j, h), 0) / nb_jours.get(j, 1)))]
+              for j in range(1, 8) for h in heures]
+
+    st.markdown("**Nombre moyen de changements par jour et par heure**")
+    charts.heatmap([f"{h}h" for h in heures], data.JOURS, points, key="cal_heat")
+    st.caption(
+        "Chaque ligne est un jour de la semaine, chaque colonne une heure. Plus la case est foncée, "
+        "plus il y a de changements de prix à ce moment-là. Survoler une case affiche le nombre moyen."
     )
 
     par_heure = ch.groupby("heure")["nb_changements"].sum()
     part_minuit = par_heure.get(0, 0) / par_heure.sum()
-    jour_hausse = data.JOURS[par_jour["hausse"].idxmax() - 1] if "hausse" in par_jour else "-"
-    jour_baisse = data.JOURS[par_jour["baisse"].idxmax() - 1] if "baisse" in par_jour else "-"
-    st.info(
-        f"**Lecture** : **{data.pct(part_minuit)}** des changements de prix ont lieu entre minuit et 1h : "
-        "ce sont les mises à jour automatiques, typiques des grandes surfaces. "
-        f"Les hausses sont les plus fréquentes le **{jour_hausse.lower()}**, "
-        f"les baisses le **{jour_baisse.lower()}**. Le dimanche, les prix ne bougent presque pas."
+    st.markdown(
+        f"**À retenir** : {data.pct(part_minuit)} des changements ont lieu entre minuit et 1h "
+        "(mises à jour automatiques, typiques des grandes surfaces), puis le matin entre 7h et 11h, "
+        "quand les gérants ajustent leurs prix. Le dimanche, presque rien ne bouge."
     )

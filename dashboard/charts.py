@@ -143,52 +143,6 @@ def france_map(df, value_col, label_col, title, height="520px", key=None):
     st_echarts(options, height=height, map=Map("France", france_geojson()), key=key)
 
 
-def stations_map(df, dept_code=None, height="600px", key=None):
-    """Nuage de stations sur le fond de carte des départements, coloré par prix."""
-    geo = france_geojson()
-    map_name = "France"
-    if dept_code:
-        geo = {**geo, "features": [f for f in geo["features"] if f["properties"]["code"] == dept_code]}
-        map_name = f"dept_{dept_code}"
-
-    prices = df["price_eur_l"]
-    options = {
-        "tooltip": {
-            "trigger": "item",
-            "formatter": JsCode(
-                "function (p) { return '<b>' + p.value[3] + '</b><br/>' + p.value[4] + '<br/>' + "
-                "p.value[2].toFixed(3).replace('.', ',') + ' €/L'; }"
-            ),
-        },
-        "visualMap": {
-            "dimension": 2,
-            "min": round(float(prices.quantile(0.05)), 3),
-            "max": round(float(prices.quantile(0.95)), 3),
-            "calculable": True,
-            "orient": "horizontal",
-            "left": "center",
-            "bottom": 0,
-            "precision": 3,
-            "inRange": {"color": PRICE_SCALE},
-        },
-        "geo": {
-            "map": map_name,
-            "roam": True,
-            "zoom": 1.1,
-            "itemStyle": {"areaColor": "rgba(128,128,128,0.08)", "borderColor": "rgba(128,128,128,0.5)"},
-            "emphasis": {"disabled": True},
-        },
-        "series": [{
-            "type": "scatter",
-            "coordinateSystem": "geo",
-            "symbolSize": 7 if dept_code else 3,
-            "large": not dept_code,
-            "data": df[["longitude", "latitude", "price_eur_l", "city", "address"]].values.tolist(),
-        }],
-    }
-    st_echarts(options, height=height, map=Map(map_name, geo), key=key)
-
-
 def bars(categories, series, horizontal=False, height="380px", key=None, value_formatter=EUR3,
          y_min=None, mark_line=None):
     """Barres groupées. series = [{"name": ..., "data": [...], "color": ...}]."""

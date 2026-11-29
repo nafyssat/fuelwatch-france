@@ -9,15 +9,18 @@ nat = data.national()
 dep = data.departements()
 last = data.last_date()
 
-st.title("⛽ Prix des carburants en France")
-st.caption(
-    f"Suivi quotidien de {data.nombre(data.stations()['station_id'].nunique())} stations-service · "
-    f"historique depuis le {nat['snapshot_date'].min():%d/%m/%Y}"
+st.title("Prix des carburants en France")
+st.markdown(
+    f"Prix relevés **chaque jour** dans {data.nombre(data.stations()['station_id'].nunique())} "
+    f"stations-service. **Dernière mise à jour : {last:%d/%m/%Y}.**"
 )
 
 # --------------------------------------------------
 # PRIX DU JOUR, PAR CARBURANT
 # --------------------------------------------------
+
+st.subheader(f"Prix moyen national au {last:%d/%m/%Y}")
+st.caption("Variation sur les 7 derniers jours. La courbe montre l'évolution du prix moyen sur les 60 derniers jours.")
 
 cols = st.columns(len(data.FUELS))
 for col, f in zip(cols, data.FUELS):
@@ -29,63 +32,66 @@ for col, f in zip(cols, data.FUELS):
     col.metric(
         f,
         data.eur(serie.iloc[-1]),
-        delta=data.cents(delta) + " sur 7 j" if delta is not None else None,
+        delta=data.cents(delta) if delta is not None else None,
         delta_color="inverse",
         chart_data=serie.tail(60).tolist(),
-        chart_type="area",
+        chart_type="line",
         border=True,
     )
 
 # --------------------------------------------------
-# CARTE + CHIFFRES CLÉS DU CARBURANT CHOISI
+# DÉPARTEMENTS, SUR LA PÉRIODE CHOISIE
 # --------------------------------------------------
 
-today = dep[(dep["snapshot_date"] == last) & (dep["fuel_type"] == fuel)].copy()
-nat_today = nat[(nat["snapshot_date"] == last) & (nat["fuel_type"] == fuel)].iloc[0]
+st.subheader(f"{fuel} : prix par département")
+periode = st.segmented_control("Période", list(data.PERIODES), default="30 derniers jours")
+periode = periode or "30 derniers jours"
+texte_periode = data.periode_label(periode)
+par_dep = data.departements_periode(fuel, periode)
 
 left, right = st.columns([3, 2], gap="large")
 
 with left:
-    charts.france_map(today, "prix_moyen", "departement_name",
-                      f"{fuel} : prix moyen par département", key="map_dep")
+    charts.france_map(par_dep, "prix_moyen", "departement_name",
+                      f"Prix moyen {texte_periode}", key=f"map_dep_{periode}")
 
 with right:
-    st.subheader(f"{fuel} — ce qu'il faut retenir")
-    cheap = today.nsmallest(1, "prix_moyen").iloc[0]
-    exp = today.nlargest(1, "prix_moyen").iloc[0]
-    gap = exp["prix_moyen"] - cheap["prix_moyen"]
-    today["ecart_interne"] = today["prix_max"] - today["prix_min"]
-    spread = today.nlargest(1, "ecart_interne").iloc[0]
-
+    cheap = par_dep.nsmallest(1, "prix_moyen").iloc[0]
+    exp = par_dep.nlargest(1, "prix_moyen").iloc[0]
+    nat_periode = nat[(nat["fuel_type"] == fuel)
+                      & (nat["snapshot_date"] > last - pd.Timedelta(days=max(data.PERIODES[periode], 1)))]
+    st.markdown(f"**Prix moyens {texte_periode}**")
     st.markdown(
         f"""
-- **Moyenne nationale : {data.eur(nat_today['prix_moyen'])}** le litre
-  ({data.nombre(nat_today['nb_stations'])} stations).
-- **Département le moins cher : {cheap['departement_name']}** ({data.eur(cheap['prix_moyen'])}).
-- **Le plus cher : {exp['departement_name']}** ({data.eur(exp['prix_moyen'])}),
-  soit **{data.eur(gap * data.PLEIN_LITRES, 2)} de plus** sur un plein de {data.PLEIN_LITRES} L.
-- **Comparer les stations rapporte** : dans le département **{spread['departement_name']}**,
-  l'écart entre la station la moins chère et la plus chère atteint
-  **{data.eur(spread['ecart_interne'], 3)}/L**, soit **{data.eur(spread['ecart_interne'] * data.PLEIN_LITRES, 2)}**
-  sur un plein.
+- Moyenne France : **{data.eur(nat_periode['prix_moyen'].mean())}** le litre.
+- Département le moins cher : **{cheap['departement_name']}** ({data.eur(cheap['prix_moyen'])}).
+- Le plus cher : **{exp['departement_name']}** ({data.eur(exp['prix_moyen'])}),
+  soit **{data.eur((exp['prix_moyen'] - cheap['prix_moyen']) * data.PLEIN_LITRES, 2)}** de plus
+  sur un plein de {data.PLEIN_LITRES} L.
 """
     )
 
-    st.markdown("**Départements les moins chers**")
-    st.dataframe(
-        today.nsmallest(5, "prix_moyen")[["departement_name", "prix_moyen", "nb_stations"]],
-        hide_index=True, width="stretch",
-        column_config={
-            "departement_name": "Département",
-            "prix_moyen": st.column_config.NumberColumn("Prix moyen (€/L)", format="%.3f"),
-            "nb_stations": "Stations",
-        },
+    t1, t2 = st.columns(2)
+    for col, titre, df in (
+        (t1, "Les moins chers", par_dep.nsmallest(5, "prix_moyen")),
+        (t2, "Les plus chers", par_dep.nlargest(5, "prix_moyen")),
+    ):
+        col.markdown(f"**{titre}**")
+        col.dataframe(
+            df[["departement_name", "prix_moyen"]],
+            hide_index=True, width="stretch",
+            column_config={
+                "departement_name": "Département",
+                "prix_moyen": st.column_config.NumberColumn("€/L", format="%.3f"),
+            },
+        )
+
+    # L'écart entre stations se mesure sur un jour donné : on prend le dernier.
+    today = dep[(dep["snapshot_date"] == last) & (dep["fuel_type"] == fuel)].copy()
+    today["ecart"] = today["prix_max"] - today["prix_min"]
+    spread = today.nlargest(1, "ecart").iloc[0]
+    st.markdown(
+        f"Au {last:%d/%m/%Y}, c'est dans le département **{spread['departement_name']}** que les prix "
+        f"varient le plus d'une station à l'autre : jusqu'à **{data.eur(spread['ecart'])}/L** d'écart, "
+        f"soit **{data.eur(spread['ecart'] * data.PLEIN_LITRES, 2)}** sur un plein."
     )
-
-# --------------------------------------------------
-# TOUS LES CARBURANTS DEPUIS JANVIER
-# --------------------------------------------------
-
-st.subheader("Évolution depuis le début de l'année")
-charts.time_lines(nat, "snapshot_date", "prix_moyen", "fuel_type",
-                  colors=data.FUEL_COLORS, key="lines_all")
