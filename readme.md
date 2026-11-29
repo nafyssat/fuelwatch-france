@@ -2,10 +2,13 @@
 
 Pipeline de données **automatisé** qui collecte chaque jour les prix des carburants de toutes les stations-service de France, les historise dans un Data Lake et les expose dans un dashboard.
 
+[![Dashboard](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://fuelwatch-france.streamlit.app)
 ![Pipeline](https://github.com/nafyssat/fuelwatch-france/actions/workflows/pipeline.yml/badge.svg)
 ![CI](https://github.com/nafyssat/fuelwatch-france/actions/workflows/ci.yml/badge.svg)
 
-**En chiffres** : ~9 800 stations · 6 carburants · un snapshot par jour depuis le 1er janvier 2026 · ~11 millions de prix historisés · 50+ tests de qualité exécutés à chaque run.
+### 👉 [Voir le dashboard en ligne](https://fuelwatch-france.streamlit.app)
+
+**En chiffres** : ~9 800 stations · 6 carburants · un snapshot par jour depuis le 1er janvier 2026 · ~11 millions de prix historisés · 60+ tests de qualité exécutés à chaque run.
 
 ---
 
