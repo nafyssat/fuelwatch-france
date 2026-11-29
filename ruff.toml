@@ -1,0 +1,3 @@
+# Configuration du linter Python (https://docs.astral.sh/ruff/)
+target-version = "py313"
+extend-exclude = ["fuelwatch_dbt"]

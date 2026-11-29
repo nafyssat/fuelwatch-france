@@ -1,0 +1,47 @@
+name: CI
+
+# Vérifie le CODE à chaque push et pull request.
+# Ne lit ni n'écrit aucune donnée dans R2 (c'est le rôle de pipeline.yml).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-python:
+    name: Lint Python (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Installer ruff
+        run: pip install ruff==0.14.6
+      - name: Vérifier le code
+        run: ruff check .
+
+  dbt-parse:
+    name: Vérifier le projet dbt
+    runs-on: ubuntu-latest
+    # dbt parse/compile n'ouvre pas de connexion vers R2 :
+    # des valeurs factices suffisent pour que profiles.yml se lise.
+    env:
+      R2_ACCOUNT_ID: ci
+      R2_ACCESS_KEY_ID: ci
+      R2_SECRET_ACCESS_KEY: ci
+      R2_BUCKET_NAME: ci
+    defaults:
+      run:
+        working-directory: fuelwatch_dbt
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Installer les dépendances
+        run: pip install -r ../requirements.txt
+      - name: Parser le projet (syntaxe, ref(), YAML)
+        run: dbt parse

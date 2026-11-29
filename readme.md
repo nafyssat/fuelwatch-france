@@ -1,219 +1,178 @@
+# ⛽ FuelWatch France
 
-# FuelWatch France
+Pipeline de données **automatisé** qui collecte chaque jour les prix des carburants de toutes les stations-service de France, les historise dans un Data Lake et les expose dans un dashboard.
 
-## Présentation
+![Pipeline](https://github.com/nafyssat/fuelwatch-france/actions/workflows/pipeline.yml/badge.svg)
+![CI](https://github.com/nafyssat/fuelwatch-france/actions/workflows/ci.yml/badge.svg)
 
-**FuelWatch France** est un projet de Data Engineering et d'Analytics Engineering visant à collecter, stocker, transformer et analyser les prix des carburants en France à partir des données ouvertes officielles.
+**En chiffres** : ~9 800 stations · 6 carburants · un snapshot par jour depuis le 1er janvier 2026 · ~11 millions de prix historisés · 50+ tests de qualité exécutés à chaque run.
 
-L'objectif est de construire un pipeline de données automatisé reposant sur une architecture Medallion (Bronze, Silver, Gold), afin de produire des indicateurs fiables sur les prix des carburants à l'échelle nationale et départementale.
+---
 
-## Objectifs du projet
+## Architecture
 
-- Automatiser la collecte quotidienne des données officielles.
-- Construire un Data Lake dans le cloud.
-- Conserver les données brutes pour assurer leur traçabilité.
-- Transformer les données XML en données structurées et normalisées.
-- Produire des tables analytiques adaptées aux besoins métier.
-- Mettre en place des contrôles de qualité des données.
-- Automatiser l'exécution du pipeline.
-- Concevoir un dashboard pour analyser les prix des carburants.
+```mermaid
+flowchart LR
+    SRC["🌐 prix-carburants.gouv.fr<br/>flux instantané (ZIP/XML)<br/>+ fichiers annuels"]
 
-## Source de données
+    subgraph R2["☁️ Cloudflare R2 (Data Lake)"]
+        B["🥉 Bronze<br/>ZIP brut, par date"]
+        S["🥈 Silver<br/>Parquet typé, 4 tables<br/>par snapshot_date"]
+        G["🥇 Gold<br/>Parquet analytique<br/>(dimensions, faits, agrégats)"]
+    end
 
-Les données proviennent du portail officiel français des prix des carburants :
+    SRC -->|"Python · requests"| B
+    B -->|"Python · XML → Parquet"| S
+    S -->|"dbt-duckdb · SQL + tests"| G
+    G --> D["📊 Dashboard<br/>Streamlit"]
 
-- [Portail Open Data des prix des carburants](https://www.prix-carburants.gouv.fr/rubrique/opendata/)
-- [Flux instantané](https://donnees.roulez-eco.fr/opendata/instantane)
+    GHA["⏰ GitHub Actions<br/>tous les jours 06:00 UTC"] -.orchestre.-> B
+    GHA -.-> S
+    GHA -.-> G
+```
 
-Le flux instantané fournit une archive ZIP contenant un fichier XML avec les informations des stations-service et les prix des carburants.
-
-La collecte est prévue quotidiennement afin de constituer un historique des prix.
-
-## Architecture technique
-
-Le projet repose sur une architecture Medallion organisée en trois couches :
-
-### Bronze — Données brutes
-
-**Technologies : Python, Requests, Boto3, Cloudflare R2**
-
-Responsabilités :
-
-- Télécharger quotidiennement l'archive ZIP depuis la source officielle.
-- Conserver les données brutes sans modification.
-- Stocker les archives dans Cloudflare R2.
-- Organiser les fichiers par date de collecte.
-
-### Silver — Données nettoyées et structurées
-
-**Technologies : Python, DuckDB, Parquet**
-
-Responsabilités :
-
-- Extraire le fichier XML de l'archive ZIP.
-- Parser les informations des stations-service et des carburants.
-- Nettoyer et normaliser les données.
-- Convertir les types de données.
-- Produire des fichiers Parquet structurés.
-- Stocker les résultats dans Cloudflare R2.
-
-### Gold — Données analytiques
-
-**Technologies : dbt-duckdb, SQL, Parquet**
-
-Responsabilités :
-
-- Construire des modèles analytiques à partir de la couche Silver.
-- Agréger les prix par département et type de carburant.
-- Identifier les stations les moins chères.
-- Analyser l'évolution des prix dans le temps.
-- Ajouter des tests de qualité et documenter les modèles.
+| Couche | Contenu | Produit par |
+|---|---|---|
+| **Bronze** | Archive ZIP officielle, telle quelle : `bronze/YYYY/MM/DD/prix-carburants.zip` | `Ingestion/ingestion.py` |
+| **Silver** | 4 tables Parquet typées (`prices`, `stations`, `services`, `opening_hours`) : `silver/<table>/snapshot_date=YYYY-MM-DD/data.parquet` + un manifeste JSON par snapshot | `Transformation/` |
+| **Gold** | Modèle en étoile + agrégats, exportés en Parquet : `gold/<modele>/data.parquet` | `fuelwatch_dbt/` |
 
 ## Stack technique
 
-| Domaine | Technologie |
-|---|---|
-| Langage | Python |
-| Collecte des données | Requests |
-| Accès au stockage cloud | Boto3 |
-| Data Lake | Cloudflare R2 |
-| Format de stockage | Parquet |
-| Moteur SQL | DuckDB |
-| Transformation analytique | dbt-duckdb |
-| Infrastructure as Code | Terraform |
-| Orchestration | GitHub Actions |
-| Versionnement | Git / GitHub |
-| Visualisation | Power BI ou Streamlit |
+| Domaine | Outil | Pourquoi ce choix |
+|---|---|---|
+| Collecte | Python, `requests`, `boto3` | Simple, robuste, streaming du téléchargement |
+| Data Lake | **Cloudflare R2** | Compatible S3, 10 Go gratuits, **pas de frais de sortie** |
+| Infrastructure | **Terraform** | Bucket créé et versionné en code |
+| Format | **Parquet** | Colonnaire, compressé, lisible par tous les moteurs |
+| Moteur SQL | **DuckDB** | Lit le Parquet directement sur R2, aucun serveur à gérer |
+| Transformation | **dbt-duckdb** | Modèles SQL versionnés, lignage, tests, documentation |
+| Orchestration | **GitHub Actions** | Gratuit, intégré au repo, suffisant pour un pipeline quotidien |
+| Qualité du code | `ruff`, `dbt parse` | Vérifiés à chaque push (workflow CI) |
+| Visualisation | **Streamlit** + Plotly | Dashboard Python, hébergement gratuit |
 
-## Organisation du stockage
+> **Pourquoi GitHub Actions plutôt qu'Airflow ?** Le pipeline compte deux étapes et tourne une fois par jour : un orchestrateur dédié (serveur, base de métadonnées) serait surdimensionné. Si le projet grandissait (plusieurs sources, retries par tâche, backfills fréquents), une migration vers Airflow ou Dagster serait l'étape suivante.
 
-Un bucket Cloudflare R2 est utilisé pour stocker les différentes couches du Data Lake.
+## Modèle de données (Gold)
 
-```text
-fuelwatch-france-bronze/
-│
-├── bronze/
-│   └── YYYY/MM/DD/
-│       └── prix-carburants.zip
-│
-├── silver/
-│   └── prices/
-│       └── snapshot_date=YYYY-MM-DD/
-│           └── part-000.parquet
-│
-└── gold/
-    ├── department_prices/
-    ├── cheapest_stations/
-    └── price_evolution/
+```mermaid
+erDiagram
+    dim_stations ||--o{ fct_prix : station_id
+    dim_carburants ||--o{ fct_prix : fuel_id
+    fct_prix ||--o{ agg_prix_departement_jour : agrège
+    fct_prix ||--o{ agg_prix_national_jour : agrège
+    fct_prix ||--o{ prix_stations_actuels : "dernier snapshot"
 ```
 
-Les répertoires représentent des préfixes d'objets dans R2.
+| Modèle | Grain | Description |
+|---|---|---|
+| `dim_stations` | 1 station | Adresse, département, région, services, automate 24/24, station active ou non |
+| `dim_carburants` | 1 carburant | Libellé et famille (diesel, essence, éthanol, GPL) |
+| `fct_prix` | station × carburant × jour | Prix, ancienneté du prix, indicateur « périmé ». **Incrémental** |
+| `agg_prix_departement_jour` | département × carburant × jour | Moyenne, médiane, min, max, nombre de stations |
+| `agg_prix_national_jour` | carburant × jour | Idem + variation par rapport au jour précédent |
+| `prix_stations_actuels` | station × carburant | Prix en vigueur aujourd'hui (table de service pour le dashboard) |
 
-## Modèle de données envisagé
+Lignage dbt : `sources (R2 silver)` → `stg_silver__*` → `dim_* / fct_prix` → `agg_* / prix_stations_actuels`.
 
-La table principale de la couche Silver sera `silver_prices`.
+### Règles de gestion
 
-Son grain sera une observation de prix par station, type de carburant et instantané de collecte.
+- **Prix périmé** : un prix non mis à jour depuis plus de 30 jours (`stale_price_days`) est exclu des agrégats.
+- **Département** : déduit du code postal, avec le cas de la Corse (`200xx–201xx` → 2A, `202xx–206xx` → 2B) et de l'outre-mer.
+- **Référentiels** : départements, régions et carburants sont versionnés en *seeds* dbt.
 
-| Colonne | Description |
+### Qualité des données
+
+Plus de 50 tests sont exécutés à chaque run :
+- unicité et non-nullité des clés, intégrité référentielle entre faits et dimensions ;
+- valeurs autorisées (carburants, types de route, jours) ;
+- plage de prix réaliste (0,50 € – 4,00 €), coordonnées situées en France ;
+- **fraîcheur du flux** (en *warning*) : signale un snapshot dont le prix le plus récent a plus de 24 h. Ce test a détecté que le flux officiel du 20/11/2026 était figé depuis la veille.
+
+## Historique : le backfill
+
+Le flux instantané n'est qu'une **photo** : le collecter chaque jour ne construit l'historique qu'à partir du premier jour de collecte. Pour disposer immédiatement de l'historique de l'année, `backfill.py` exploite les **fichiers annuels** officiels, qui contiennent *tous* les changements de prix :
+
+> prix du jour D = dernier prix publié avant la fin du jour D, hors rupture de stock en cours
+
+- Les fichiers de l'année précédente servent à amorcer les prix de début janvier.
+- Les jours déjà collectés via le flux instantané ne sont jamais écrasés.
+- **Validation** : reconstruit à la même heure de coupure, le snapshot du 20/11/2026 est **identique à 100 %** (32 687 prix) au snapshot réellement collecté.
+
+## Lancer le projet
+
+### Prérequis
+
+- Python 3.13
+- Un bucket Cloudflare R2 et une clé d'API (voir `Terraform/storage.tf`)
+
+### Installation
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Créer un fichier `.env` à la racine (jamais commité) :
+
+```env
+R2_ACCOUNT_ID="..."
+R2_ACCESS_KEY_ID="..."
+R2_SECRET_ACCESS_KEY="..."
+R2_BUCKET_NAME="..."
+```
+
+### Commandes
+
+| Action | Commande |
 |---|---|
-| `station_id` | Identifiant de la station-service |
-| `postal_code` | Code postal |
-| `city` | Ville |
-| `latitude` | Latitude de la station |
-| `longitude` | Longitude de la station |
-| `fuel_id` | Identifiant du carburant |
-| `fuel_type` | Type de carburant |
-| `price_eur_l` | Prix du carburant en euros par litre |
-| `price_updated_at` | Date de mise à jour du prix |
-| `snapshot_date` | Date de collecte de l'instantané |
-| `ingested_at` | Date et heure d'ingestion |
+| Ingestion du jour (Bronze + Silver) | `python pipeline.py` |
+| Retraiter un snapshot bronze existant | `python pipeline.py --date 2026-11-20` |
+| Backfill d'une année (essai sans écriture) | `python backfill.py --year 2026 --dry-run` |
+| Construire et tester la couche Gold | `cd fuelwatch_dbt && dbt build` (dev, local) |
+| Idem + export Gold vers R2 | `cd fuelwatch_dbt && dbt build --target prod` |
+| Documentation dbt et lignage | `cd fuelwatch_dbt && dbt docs generate && dbt docs serve` |
+| Dashboard | `pip install -r dashboard/requirements.txt && streamlit run dashboard/app.py` |
 
-Ce schéma est provisoire et sera confirmé après l'analyse complète de la structure XML.
+dbt ne lit pas le fichier `.env` : charger les variables avant avec `set -a && source ../.env && set +a`.
 
-## Organisation du projet
+### Automatisation
+
+| Workflow | Déclencheur | Rôle |
+|---|---|---|
+| `.github/workflows/pipeline.yml` | Tous les jours à 06:00 UTC, ou manuel | Met à jour les **données** : Bronze → Silver → Gold |
+| `.github/workflows/ci.yml` | Chaque push / pull request | Vérifie le **code** : `ruff`, `dbt parse` |
+
+Les identifiants R2 sont stockés en *secrets* GitHub (`gh secret set -f .env`).
+
+## Organisation du repo
 
 ```text
-FUELWATCH-FRANCE/
-│
-├── Ingestion/
-│   └── storage.py
-│
+fuelwatch-france/
+├── Ingestion/ingestion.py        # téléchargement du flux → Bronze
 ├── Transformation/
-│   ├── inspect_xml.py
-│   ├── extract.py
-│   └── load.py
-│
-├── dbt/
-│   ├── models/
-│   │   ├── staging/
-│   │   └── marts/
-│   ├── tests/
-│   └── dbt_project.yml
-│
-├── tests/
-│   ├── test_ingestion.py
-│   └── test_transformation.py
-│
-├── .github/
-│   └── workflows/
-│       └── daily_pipeline.yml
-│
-├── main.py
-├── requirements.txt
-├── README.md
-├── .gitignore
-└── storage.tf
+│   ├── extract.py                # XML → listes de dictionnaires
+│   ├── load.py                   # Parquet + manifeste → Silver
+│   └── inspect_xml.py            # exploration de la structure XML
+├── pipeline.py                   # point d'entrée quotidien (Bronze + Silver)
+├── backfill.py                   # reconstruction de l'historique (fichiers annuels)
+├── fuelwatch_dbt/                # couche Gold
+│   ├── models/staging/           # nettoyage, typage (1 modèle par table silver)
+│   ├── models/marts/             # dimensions, faits, agrégats
+│   ├── macros/                   # département depuis CP, export Gold vers R2
+│   ├── seeds/                    # départements, carburants
+│   └── tests/                    # tests métier
+├── dashboard/app.py              # dashboard Streamlit
+├── Terraform/storage.tf          # bucket R2
+└── .github/workflows/            # pipeline quotidien + CI
 ```
 
-## État d'avancement
+## Limites et pistes d'amélioration
 
-### Réalisé
-
-- [x] Création du projet Cloudflare.
-- [x] Création du bucket R2 avec Terraform.
-- [x] Configuration des accès R2.
-- [x] Mise en place de l'environnement Python.
-- [x] Développement de l'ingestion des données.
-- [x] Téléchargement de l'archive ZIP depuis la source officielle.
-- [x] Upload de l'archive dans Cloudflare R2.
-- [x] Organisation du stockage Bronze par date.
-- [x] Première inspection de la structure XML.
-
-### En cours
-
-- [ ] Analyse complète de la structure XML.
-- [ ] Développement du parseur XML.
-- [ ] Création de la table Silver.
-- [ ] Conversion des données en Parquet.
-- [ ] Stockage de la couche Silver dans R2.
-
-### À venir
-
-- [ ] Configuration de DuckDB.
-- [ ] Initialisation de dbt-duckdb.
-- [ ] Développement des modèles analytiques Gold.
-- [ ] Mise en place des tests de qualité des données.
-- [ ] Automatisation quotidienne avec GitHub Actions.
-- [ ] Développement du dashboard.
-- [ ] Documentation complète de l'architecture.
-
-## Choix d'architecture
-
-- **Cloudflare R2** assure le stockage durable des données.
-- **DuckDB** est utilisé comme moteur de traitement SQL.
-- **Parquet** est utilisé comme format de stockage des données structurées.
-- **dbt-duckdb** permet de construire et tester les modèles analytiques.
-- **GitHub Actions** assurera l'orchestration quotidienne du pipeline.
-
-Les traitements seront exécutés dans un environnement cloud. Les fichiers locaux éventuels seront temporaires et supprimés après utilisation.
-
-## Limites et considérations
-
-La collecte quotidienne du flux instantané constitue un historique de snapshots quotidiens et non un historique exhaustif de toutes les variations intrajournalières.
-
-La date de mise à jour d'un prix (`price_updated_at`) doit être distinguée de la date de collecte (`snapshot_date`) et de la date d'ingestion (`ingested_at`).
+- Un snapshot par jour : les variations intrajournalières ne sont pas capturées (sauf via le backfill).
+- La qualité dépend du flux officiel, qui est parfois figé (détecté par le test de fraîcheur).
+- Pistes : alerting (e-mail/Slack) en cas d'échec, migration vers Dagster, tests unitaires Python, prévision des prix.
 
 ## Auteur
 
-Projet personnel de Data Engineering et Analytics Engineering — FuelWatch France.
+Projet personnel de Data Engineering et Analytics Engineering.

@@ -13,9 +13,10 @@
 with prices as (
 
     select * from {{ ref('stg_silver__prices') }}
+    where is_price_valid
 
     {% if is_incremental() %}
-    where snapshot_date > (select max(snapshot_date) from {{ this }})
+    and snapshot_date > (select max(snapshot_date) from {{ this }})
     {% endif %}
 
 ),

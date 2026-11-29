@@ -51,7 +51,9 @@ select
     coalesce(sv.nb_services, 0)                          as nb_services,
     coalesce(sv.services, [])                            as services,
     coalesce(a.has_automate_24_24, false)                as has_automate_24_24,
-    s.snapshot_date                                      as last_seen_date
+    s.snapshot_date                                      as last_seen_date,
+    s.snapshot_date = (select max(snapshot_date) from {{ ref('stg_silver__stations') }})
+                                                         as is_active
 from stations s
 left join services sv
     on sv.station_id = s.station_id and sv.snapshot_date = s.snapshot_date

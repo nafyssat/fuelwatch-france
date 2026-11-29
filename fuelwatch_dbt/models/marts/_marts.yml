@@ -19,6 +19,8 @@ models:
         description: "Liste des services proposés."
       - name: last_seen_date
         description: "Dernier snapshot dans lequel la station apparaît."
+      - name: is_active
+        description: "Vrai si la station est présente dans le snapshot le plus récent."
 
   - name: dim_carburants
     description: "Référentiel des carburants (issu du seed carburants.csv)."
@@ -65,6 +67,14 @@ models:
         data_tests: [not_null]
       - name: nb_stations
         description: "Nombre de stations ayant un prix valide."
+
+  - name: prix_stations_actuels
+    description: "Prix en vigueur par station et carburant au dernier snapshot (prix périmés exclus). Table de service pour le dashboard."
+    columns:
+      - name: station_fuel_id
+        data_tests: [unique, not_null]
+      - name: price_eur_l
+        data_tests: [not_null]
 
   - name: agg_prix_national_jour
     description: "Prix national par carburant et jour (prix périmés exclus), avec variation vs snapshot précédent."

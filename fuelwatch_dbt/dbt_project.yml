@@ -24,7 +24,9 @@ clean-targets:         # directories to be removed by `dbt clean`
 models:
   fuelwatch_dbt:
     staging:
-      +materialized: view
+      # Tables (et non vues) : les sources sont lues UNE fois sur R2,
+      # puis tous les modèles et tests travaillent en local.
+      +materialized: table
     marts:
       +materialized: table
 
@@ -44,4 +46,4 @@ vars:
 
 # Après chaque run sur la target prod : export des marts en Parquet dans R2 (gold/)
 on-run-end:
-  - "{{ export_gold_to_r2() }}"
+  - "{{ export_gold_to_r2(results) }}"
