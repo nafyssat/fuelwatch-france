@@ -11,7 +11,12 @@ last = data.last_date()
 GEO_API = "https://geo.api.gouv.fr/communes"
 
 st.title(f"Trouver une station ({fuel})")
-st.caption(f"Prix en vigueur au {last:%d/%m/%Y}. Prix non mis à jour depuis plus de 30 jours exclus.")
+st.caption(
+    f"Prix relevés le {last:%d/%m/%Y} (dernière mise à jour des données). Chaque station fixe elle-même "
+    "la date de ses changements de prix : la colonne « Prix fixé le » indique quand. "
+    "Une station qui n'a pas changé son prix depuis plus d'un mois n'est pas affichée : "
+    "elle est souvent fermée ou en rupture."
+)
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -81,12 +86,27 @@ if df.empty:
     st.stop()
 
 moins_chere = df.iloc[0]
-m1, m2, m3, m4 = st.columns(4)
+lien = (f"https://www.google.com/maps/dir/?api=1&destination="
+        f"{moins_chere['latitude']:.6f},{moins_chere['longitude']:.6f}")
+
+with st.container(border=True):
+    st.markdown(
+        f"**Station la moins chère à moins de {rayon} km de {commune['nom']}**  \n"
+        f"### {data.eur(moins_chere['price_eur_l'])} / L\n"
+        f"{moins_chere['address']}, {moins_chere['postal_code']} {moins_chere['city']} "
+        f"· à {str(round(moins_chere['distance_km'], 1)).replace('.', ',')} km  \n"
+        f"Prix fixé par la station le {moins_chere['price_updated_at']:%d/%m/%Y à %H:%M} · "
+        f"[Itinéraire]({lien})"
+    )
+    st.caption("Le flux officiel ne donne pas le nom ni l'enseigne des stations, seulement leur adresse.")
+
+m1, m2, m3 = st.columns(3)
 m1.metric(f"Stations à moins de {rayon} km", data.nombre(len(df)), border=True)
-m2.metric("Prix le plus bas", data.eur(moins_chere["price_eur_l"]), border=True)
-m3.metric("Prix moyen autour", data.eur(df["price_eur_l"].mean()), border=True)
-m4.metric(f"Économie sur {data.PLEIN_LITRES} L vs la moyenne",
-          data.eur((df["price_eur_l"].mean() - moins_chere["price_eur_l"]) * data.PLEIN_LITRES, 2), border=True)
+m2.metric("Prix moyen dans ce rayon", data.eur(df["price_eur_l"].mean()), border=True)
+m3.metric(f"Économie sur un plein de {data.PLEIN_LITRES} L",
+          data.eur((df["price_eur_l"].mean() - moins_chere["price_eur_l"]) * data.PLEIN_LITRES, 2),
+          border=True)
+m3.caption("En choisissant la moins chère plutôt qu'une station au prix moyen.")
 
 # --------------------------------------------------
 # CARTE (fond OpenStreetMap / Carto)
@@ -125,7 +145,19 @@ st.pydeck_chart(
     ),
     height=480,
 )
-st.caption("Vert : moins cher · rouge : plus cher. Le cercle indique le rayon de recherche.")
+st.markdown(
+    f"""
+<div style="display:flex;align-items:center;gap:10px;font-size:0.9em;">
+  <span>{data.eur(lo)}</span>
+  <div style="width:220px;height:12px;border-radius:6px;
+       background:linear-gradient(to right,#2f9e44,#ffd43b,#ff3131);"></div>
+  <span>{data.eur(hi)}</span>
+  <span style="opacity:0.7;">· Couleur = prix au litre dans ce rayon (vert : moins cher, rouge : plus cher).
+  Le cercle gris indique le rayon de recherche. Survoler un point affiche l'adresse.</span>
+</div>
+""",
+    unsafe_allow_html=True,
+)
 
 # --------------------------------------------------
 # LISTE
@@ -145,7 +177,7 @@ st.dataframe(
         "distance_km": st.column_config.NumberColumn("Distance", format="%.1f km"),
         "address": "Adresse", "postal_code": "CP", "city": "Ville",
         "has_automate_24_24": st.column_config.CheckboxColumn("24/24"),
-        "price_updated_at": st.column_config.DatetimeColumn("Prix mis à jour", format="DD/MM HH:mm"),
+        "price_updated_at": st.column_config.DatetimeColumn("Prix fixé le", format="DD/MM/YYYY HH:mm"),
         "itineraire": st.column_config.LinkColumn("Itinéraire", display_text="Ouvrir"),
     },
 )

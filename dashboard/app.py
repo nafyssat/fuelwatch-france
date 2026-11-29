@@ -30,8 +30,10 @@ with st.sidebar:
         f"Données mises à jour chaque jour.  \n"
         f"Dernière mise à jour : **{data.last_date():%d/%m/%Y}**  \n"
         f"Historique depuis le {data.first_date():%d/%m/%Y}.  \n\n"
-        "Source : [prix-carburants.gouv.fr](https://www.prix-carburants.gouv.fr/rubrique/opendata/)  \n"
-        "Prix non mis à jour depuis plus de 30 jours exclus.  \n\n"
+        "Source officielle : [prix-carburants.gouv.fr](https://www.prix-carburants.gouv.fr/rubrique/opendata/), "
+        "où chaque station déclare ses prix.  \n\n"
+        "Une station qui n'a pas changé son prix depuis plus d'un mois est ignorée : "
+        "elle est souvent fermée ou en rupture.  \n\n"
         "[Code source](https://github.com/nafyssat/fuelwatch-france)"
     )
 

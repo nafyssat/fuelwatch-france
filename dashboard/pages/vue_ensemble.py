@@ -22,18 +22,20 @@ st.markdown(
 st.subheader(f"Prix moyen national au {last:%d/%m/%Y}")
 st.caption("Variation sur les 7 derniers jours. La courbe montre l'évolution du prix moyen sur les 60 derniers jours.")
 
-cols = st.columns(len(data.FUELS))
+cols = st.columns(3) + st.columns(3)  # 2 lignes de 3 : les prix ne sont jamais tronqués
 for col, f in zip(cols, data.FUELS):
     serie = nat[nat["fuel_type"] == f].set_index("snapshot_date")["prix_moyen"]
     if serie.empty:
         continue
     past = serie[serie.index <= serie.index.max() - pd.Timedelta(days=7)]
     delta = serie.iloc[-1] - past.iloc[-1] if not past.empty else None
+    stable = delta is not None and abs(delta) < 0.0005
     col.metric(
         f,
         data.eur(serie.iloc[-1]),
-        delta=data.cents(delta) if delta is not None else None,
-        delta_color="inverse",
+        delta="stable" if stable else (data.cents(delta) if delta is not None else None),
+        delta_color="off" if stable else "inverse",
+        delta_arrow="off" if stable else "auto",
         chart_data=serie.tail(60).tolist(),
         chart_type="line",
         border=True,
