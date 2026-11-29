@@ -76,6 +76,36 @@ models:
       - name: price_eur_l
         data_tests: [not_null]
 
+  - name: analyse_concurrence_stations
+    description: "Pour chaque station et carburant (dernier snapshot) : nombre de concurrents à moins de 5 km et écart de prix avec eux."
+    columns:
+      - name: station_fuel_id
+        data_tests: [unique, not_null]
+      - name: nb_concurrents_5km
+        description: "Stations vendant le même carburant dans un rayon de 5 km."
+        data_tests: [not_null]
+      - name: ecart_vs_concurrents
+        description: "Prix de la station moins le prix moyen de ses concurrents (null si isolée)."
+
+  - name: analyse_changements_prix
+    description: "Nombre de changements de prix (hausse / baisse) par carburant, jour de la semaine et heure."
+    columns:
+      - name: agg_id
+        data_tests: [unique, not_null]
+      - name: jour_semaine
+        description: "1 = lundi ... 7 = dimanche."
+      - name: sens
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['hausse', 'baisse']
+
+  - name: agg_prix_type_route_jour
+    description: "Prix moyen par jour, carburant et type de route (surcoût autoroutier)."
+    columns:
+      - name: agg_id
+        data_tests: [unique, not_null]
+
   - name: agg_prix_national_jour
     description: "Prix national par carburant et jour (prix périmés exclus), avec variation vs snapshot précédent."
     columns:

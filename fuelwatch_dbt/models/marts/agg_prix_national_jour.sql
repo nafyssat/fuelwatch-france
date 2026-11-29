@@ -10,6 +10,8 @@ with daily as (
         count(distinct station_id)              as nb_stations,
         round(avg(price_eur_l), 3)              as prix_moyen,
         round(median(price_eur_l), 3)           as prix_median,
+        round(quantile_cont(price_eur_l, 0.1), 3) as prix_p10,
+        round(quantile_cont(price_eur_l, 0.9), 3) as prix_p90,
         min(price_eur_l)                        as prix_min,
         max(price_eur_l)                        as prix_max
     from {{ ref('fct_prix') }}
