@@ -49,7 +49,7 @@ flowchart LR
 | Transformation | **dbt-duckdb** | Modèles SQL versionnés, lignage, tests, documentation |
 | Orchestration | **GitHub Actions** | Gratuit, intégré au repo, suffisant pour un pipeline quotidien |
 | Qualité du code | `ruff`, `dbt parse` | Vérifiés à chaque push (workflow CI) |
-| Visualisation | **Streamlit** + Plotly | Dashboard Python, hébergement gratuit |
+| Visualisation | **Streamlit** + **ECharts** | Dashboard Python multipage, graphiques interactifs, hébergement gratuit |
 
 > **Pourquoi GitHub Actions plutôt qu'Airflow ?** Le pipeline compte deux étapes et tourne une fois par jour : un orchestrateur dédié (serveur, base de métadonnées) serait surdimensionné. Si le projet grandissait (plusieurs sources, retries par tâche, backfills fréquents), une migration vers Airflow ou Dagster serait l'étape suivante.
 
@@ -69,9 +69,27 @@ erDiagram
 | `dim_stations` | 1 station | Adresse, département, région, services, automate 24/24, station active ou non |
 | `dim_carburants` | 1 carburant | Libellé et famille (diesel, essence, éthanol, GPL) |
 | `fct_prix` | station × carburant × jour | Prix, ancienneté du prix, indicateur « périmé ». **Incrémental** |
-| `agg_prix_departement_jour` | département × carburant × jour | Moyenne, médiane, min, max, nombre de stations |
+| `agg_prix_departement_jour` | département × carburant × jour | Moyenne, médiane, P10, P90, min, max, nombre de stations |
 | `agg_prix_national_jour` | carburant × jour | Idem + variation par rapport au jour précédent |
+| `agg_prix_type_route_jour` | carburant × type de route × jour | Prix route vs autoroute (surcoût autoroutier) |
 | `prix_stations_actuels` | station × carburant | Prix en vigueur aujourd'hui (table de service pour le dashboard) |
+| `analyse_concurrence_stations` | station × carburant | Nombre de concurrentes à moins de 5 km et écart de prix avec elles |
+| `analyse_changements_prix` | carburant × jour × heure × sens | Nombre de hausses et de baisses de prix |
+
+## Analyses (dashboard)
+
+| Page | Ce qu'on y apprend |
+|---|---|
+| **Vue d'ensemble** | Prix du jour des 6 carburants, carte de France par département, économies possibles |
+| **Évolution des prix** | Moyenne vs médiane avec la fourchette où se trouvent 80 % des stations (P10–P90) et les extrêmes ; comparaison de départements ; diesel vs essence ; écarts entre départements |
+| **Analyses** | Effet de la **concurrence locale** (stations à moins de 5 km) ; **surcoût autoroutier** ; **calendrier** des hausses et baisses (jour × heure) |
+| **Trouver une station** | Carte et classement des stations les moins chères d'un département |
+
+Quelques résultats (Gazole, novembre 2026) :
+- une station sans concurrente à moins de 5 km est **~5 cts/L plus chère** qu'une station entourée de 6 à 10 concurrentes ; dans les centres-villes très denses, le prix remonte ;
+- l'autoroute coûte **~18 cts/L de plus** (environ 9 € sur un plein) ;
+- **16 %** des changements de prix ont lieu entre minuit et 1h (mises à jour automatiques des grandes surfaces) ; les hausses sont les plus fréquentes le **mardi**, les baisses le **vendredi**, et presque rien ne bouge le dimanche ;
+- la moyenne nationale est en général **~1 ct au-dessus de la médiane** : quelques stations très chères la tirent vers le haut.
 
 Lignage dbt : `sources (R2 silver)` → `stg_silver__*` → `dim_* / fct_prix` → `agg_* / prix_stations_actuels`.
 
